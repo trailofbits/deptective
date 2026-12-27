@@ -2,23 +2,25 @@ import platform
 import re
 import sys
 from abc import ABC, abstractmethod
+from collections.abc import Iterator
 from dataclasses import dataclass
 from inspect import isabstract
 from pathlib import Path
-from typing import Dict, FrozenSet, Iterator, Optional, Tuple, Type, TypeVar
+
+if sys.version_info < (3, 11):
+    from typing_extensions import Self
+else:
+    from typing import Self
 
 from .containers import DockerContainer
 
-T = TypeVar("T")
-
-
 _OS_RELEASE_LINE = re.compile(
-    r'\s*(?P<var>\S+)\s*=\s*'
+    r"\s*(?P<var>\S+)\s*=\s*"
     r'("(?P<quoted>[^"]*)"|\'(?P<singlequoted>[^\']*)\'|(?P<unquoted>\S*))\s*'
 )
 
 
-def parse_os_release_line(line: str) -> "Optional[Tuple[str, str]]":
+def parse_os_release_line(line: str) -> "tuple[str, str] | None":
     """Parse a single os-release line into a (lowercased var, value) pair.
 
     Handles double-quoted, single-quoted, and unquoted values. Returns None
@@ -37,22 +39,21 @@ def parse_os_release_line(line: str) -> "Optional[Tuple[str, str]]":
 
 
 @dataclass(eq=True, frozen=True, unsafe_hash=True)
-
 class PackagingConfig:
     os: str
     os_version: str
     arch: str
 
     @classmethod
-    def get_local(cls: Type[T]) -> Optional[T]:
+    def get_local(cls) -> Self | None:
         """Returns a config equal to the local operating system, or None if it cannot be determined"""
         local_os = sys.platform.lower()
         local_release = platform.release()
         arch = platform.machine().lower()
         os_release_path = Path("/etc/os-release")
         if os_release_path.exists():
-            version_id: Optional[str] = None
-            version_codename: Optional[str] = None
+            version_id: str | None = None
+            version_codename: str | None = None
             with open(os_release_path, "r") as f:
                 for line in f:
                     parsed = parse_os_release_line(line)
@@ -73,7 +74,7 @@ class PackagingConfig:
 
 
 class PackageManager(ABC):
-    MANAGERS_BY_NAME: Dict[str, Type["PackageManager"]]
+    MANAGERS_BY_NAME: dict[str, type["PackageManager"]]
     NAME: str
 
     def __init__(self, config: PackagingConfig):
@@ -106,19 +107,19 @@ class PackageManager(ABC):
             PackageManager.MANAGERS_BY_NAME[cls.NAME] = cls
 
     @abstractmethod
-    def update(self, container: DockerContainer) -> Tuple[int, bytes]:
+    def update(self, container: DockerContainer) -> tuple[int, bytes]:
         raise NotImplementedError()
 
     @abstractmethod
-    def install(self, container: DockerContainer, *packages: str) -> Tuple[int, bytes]:
+    def install(self, container: DockerContainer, *packages: str) -> tuple[int, bytes]:
         raise NotImplementedError()
 
     @abstractmethod
-    def iter_packages(self) -> Iterator[Tuple[str, FrozenSet[str]]]:
+    def iter_packages(self) -> Iterator[tuple[str, frozenset[str]]]:
         raise NotImplementedError()
 
     @classmethod
-    def versions(cls: Type[T]) -> Iterator[T]:
+    def versions(cls) -> Iterator[Self]:
         raise NotImplementedError()
 
     @abstractmethod

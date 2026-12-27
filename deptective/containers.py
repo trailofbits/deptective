@@ -1,9 +1,9 @@
 import functools
 import logging
-from pathlib import Path
 import sys
 import time
-from typing import Dict, List, Literal, Optional, TypeVar, Union
+from pathlib import Path
+from typing import Literal, TypeVar
 
 if sys.version_info < (3, 11):
     from typing_extensions import Self
@@ -130,11 +130,11 @@ class Execution:
 class Container:
     def __init__(
         self,
-        parent: Optional[Union[Self, Image, str]],
-        client: Optional[DockerClient] = None,
-        image_name: Optional[str] = None,
+        parent: Self | Image | str | None,
+        client: DockerClient | None = None,
+        image_name: str | None = None,
     ):
-        self._image: Optional[Image] = None
+        self._image: Image | None = None
         self._entries: int = 0
         if client is not None:
             self.client: DockerClient = client
@@ -150,7 +150,7 @@ class Container:
                     base_name = parent
                 image_name = f"{base_name}-{randomname.get_name()}"
             parent = self.client.images.get(parent)
-        self.parent: Union[Self, Image] = parent
+        self.parent: Self | Image = parent
         if isinstance(parent, Container):
             self.level: int = parent.level + 1
             if image_name is None:
@@ -176,7 +176,7 @@ class Container:
         return self._image
 
     @property
-    def volumes(self) -> Dict[str, Dict[str, str]]:
+    def volumes(self) -> dict[str, dict[str, str]]:
         return {}
 
     @property
@@ -226,10 +226,10 @@ class Container:
 
     def create(
         self,
-        command: Union[str, List[str]],
+        command: str | list[str],
         workdir: str = "/workdir",
         entrypoint: str = "/bin/bash",
-        additional_volumes: Optional[Dict[str, Dict[str, str]]] = None,
+        additional_volumes: dict[str, dict[str, str]] | None = None,
     ) -> DockerContainer:
         volumes = self.volumes
         if additional_volumes is not None:
@@ -259,14 +259,14 @@ class Container:
                         f"Waiting for container {container.id} to be removed..."
                     )
                     container.wait(condition="removed")
-                    raise
                 except NotFound:
                     logger.debug(f"Container {container.id} was already removed")
                     raise
+                raise
 
     def run(
         self,
-        command: Union[str, List[str]],
+        command: str | list[str],
         workdir: str = "/workdir",
         entrypoint: str = "/bin/bash",
     ) -> Execution:
@@ -327,9 +327,9 @@ class Container:
         if self._entries == 1:
             try:
                 self.start()
-            except Exception as e:
+            except Exception:
                 self._entries -= 1
-                raise e
+                raise
         return self
 
     def __exit__(self, exc_type, exc_val, exc_tb):
@@ -340,17 +340,17 @@ class Container:
 
 
 class ContainerProgress(Progress):
-    execution: Optional[Execution] = None
+    execution: Execution | None = None
     _scrollback: int = 10
-    _exec_title: Optional[str] = None
-    _exec_subtitle: Optional[str] = None
-    _file_progress: Optional[Progress] = None
+    _exec_title: str | None = None
+    _exec_subtitle: str | None = None
+    _file_progress: Progress | None = None
 
     def execute(
         self,
         execution: Execution,
-        title: Optional[str] = None,
-        subtitle: Optional[str] = None,
+        title: str | None = None,
+        subtitle: str | None = None,
         scrollback: int = 10,
     ):
         if self.execution is not None and not self.execution.done:
@@ -376,7 +376,7 @@ class ContainerProgress(Progress):
     def get_renderables(self):
         yield self.make_tasks_table(self.tasks)
         if self.execution is not None:
-            lines: List[str] = []
+            lines: list[str] = []
             for line in self.execution.logs(scrollback=self._scrollback).split(b"\n"):
                 try:
                     lines.append(line.decode("utf-8"))
