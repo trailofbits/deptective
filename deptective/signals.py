@@ -1,8 +1,9 @@
 import logging
 import signal
+from collections.abc import Callable, Iterable
 from functools import partial, wraps
 from types import FrameType
-from typing import Any, Callable, Iterable, List, Optional, Tuple
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -17,9 +18,9 @@ class SignalHandler:
             signal.SIGQUIT,
         ),
     ):
-        self.handling_signals: Tuple[int, ...] = tuple(signals)
-        self.signals_received: List[Tuple[int, Any]] = []
-        self._old_handlers: Tuple[Callable[[int, FrameType | None], Any], ...] = ()
+        self.handling_signals: tuple[int, ...] = tuple(signals)
+        self.signals_received: list[tuple[int, Any]] = []
+        self._old_handlers: tuple[Callable[[int, FrameType | None], Any], ...] = ()
 
     @property
     def handled_signals(self) -> bool:
@@ -28,7 +29,7 @@ class SignalHandler:
     def __enter__(self):
         self.signal_received = False
         self._old_handlers = tuple(
-            (signal.signal(sig, self.handler) for sig in self.handling_signals)  # type: ignore
+            signal.signal(sig, self.handler) for sig in self.handling_signals  # type: ignore
         )
 
     def handler(self, sig, frame):
@@ -41,7 +42,7 @@ class SignalHandler:
 
 
 def handle_signals(
-    func: Optional[Callable] = None, *, signals: Optional[Iterable[int]] = None
+    func: Callable | None = None, *, signals: Iterable[int] | None = None
 ):
     if func is None:
         return partial(handle_signals, signals=signals)

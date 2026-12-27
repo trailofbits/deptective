@@ -1,9 +1,16 @@
 import sqlite3
+import sys
 from abc import ABC, abstractmethod
+from collections.abc import Iterable, Iterator
 from pathlib import Path
-from typing import FrozenSet, Iterable, Iterator, Set, Tuple, Type, TypeVar, Union
+from typing import TypeVar
 
 from appdirs import AppDirs
+
+if sys.version_info < (3, 11):
+    from typing_extensions import Self
+else:
+    from typing import Self
 
 from .package_manager import PackageManager
 
@@ -19,25 +26,24 @@ class Cache(ABC):
     def __init__(self, package_manager: PackageManager):
         self.package_manager: PackageManager = package_manager
 
-    def __contains__(self, filename: Union[str, bytes, Path]):
+    def __contains__(self, filename: str | bytes | Path):
         return bool(self[filename])
 
     @abstractmethod
-    def __iter__(self) -> Iterator[Tuple[str, FrozenSet[str]]]:
+    def __iter__(self) -> Iterator[tuple[str, frozenset[str]]]:
         raise NotImplementedError()
 
-    def __getitem__(self, filename: Union[str, bytes, Path]) -> FrozenSet[str]:
+    def __getitem__(self, filename: str | bytes | Path) -> frozenset[str]:
         if isinstance(filename, Path):
             filename = str(filename)
         elif isinstance(filename, bytes):
             filename = filename.decode("utf-8")
-        if filename.startswith("/"):
-            filename = filename[
-                1:
-            ]  # the contents paths do not start with a leading slash
+        filename = filename.removeprefix(
+            "/"
+        )  # the contents paths do not start with a leading slash
         return self.packages_providing(filename)
 
-    def __enter__(self: T) -> T:
+    def __enter__(self) -> Self:
         return self
 
     def __exit__(self, exc_type, exc_val, exc_tb):
@@ -50,7 +56,7 @@ class Cache(ABC):
         raise NotImplementedError()
 
     @abstractmethod
-    def packages_providing(self, filename: str) -> FrozenSet[str]:
+    def packages_providing(self, filename: str) -> frozenset[str]:
         """Returns the set of all packages providing filename.
         Note that filename will never contain a leading '/' slash.
 
@@ -63,15 +69,15 @@ class Cache(ABC):
 
     @classmethod
     @abstractmethod
-    def from_disk(cls: Type[T], package_manager: PackageManager) -> T:
+    def from_disk(cls: type[T], package_manager: PackageManager) -> T:
         raise NotImplementedError()
 
     @classmethod
     def from_iterable(
-        cls: Type[T],
+        cls,
         package_manager: PackageManager,
-        packages: Iterable[Tuple[str, Iterable[str]]],
-    ) -> T:
+        packages: Iterable[tuple[str, Iterable[str]]],
+    ) -> Self:
         """
         Imports the iterable `packages` into the native cache format, returning a new
         cache object.
@@ -95,11 +101,11 @@ class SQLCache(Cache, ABC):
             f"{package_manager.config.arch}.sqlite3"
         )
 
-    def __iter__(self) -> Iterator[Tuple[str, FrozenSet[str]]]:
+    def __iter__(self) -> Iterator[tuple[str, frozenset[str]]]:
         cur = self.conn.cursor()
         res = cur.execute("SELECT filename, package FROM files GROUP BY filename")
         filename: str | None = None
-        packages: Set[str] = set()
+        packages: set[str] = set()
         while results := res.fetchmany(1024):
             for f, package in results:
                 if filename is None:
@@ -115,7 +121,7 @@ class SQLCache(Cache, ABC):
             yield filename, frozenset(packages)
 
     @classmethod
-    def from_disk(cls: Type[T], package_manager: PackageManager) -> T:
+    def from_disk(cls, package_manager: PackageManager) -> Self:
         db_path = cls.path(package_manager)  # type: ignore
         if not db_path.exists():
             return cls.from_iterable(package_manager, package_manager.iter_packages())  # type: ignore
@@ -123,11 +129,11 @@ class SQLCache(Cache, ABC):
 
     @classmethod
     def from_iterable(
-        cls: Type[T],
+        cls,
         package_manager: PackageManager,
-        packages: Iterable[Tuple[str, Iterable[str]]],
-    ) -> T:
-        ret: T = cls(package_manager, conn=sqlite3.connect(str(cls.path(package_manager))))  # type: ignore
+        packages: Iterable[tuple[str, Iterable[str]]],
+    ) -> Self:
+        ret: Self = cls(package_manager, conn=sqlite3.connect(str(cls.path(package_manager))))  # type: ignore
 
         try:
             ret._create_tables()  # type: ignore
@@ -148,7 +154,7 @@ class SQLCache(Cache, ABC):
     def exists(cls, package_manager: PackageManager) -> bool:
         return cls.path(package_manager).exists()
 
-    def packages_providing(self, filename: str) -> FrozenSet[str]:
+    def packages_providing(self, filename: str) -> frozenset[str]:
         cur = self.conn.cursor()
         res = cur.execute("SELECT package FROM files WHERE filename = ?", (filename,))
         return frozenset(c[0] for c in res.fetchall())

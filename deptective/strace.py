@@ -1,7 +1,7 @@
 import re
+from collections.abc import Callable, Iterator
 from functools import wraps
 from logging import getLogger
-from typing import Callable, Iterator
 
 logger = getLogger(__name__)
 
@@ -104,7 +104,8 @@ class ParsingContext:
         self.offset += 1
         return c
 
-    def __enter__(self) -> "ParsingContext":
+    # Each nested parse gets its own cursor with an independent offset.
+    def __enter__(self) -> "ParsingContext":  # noqa: PYI034
         ret = ParsingContext(self.text, self.offset)
         self._sub_contexts.append(ret)
         return ret
