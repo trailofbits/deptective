@@ -1,8 +1,9 @@
 import io
 import urllib.request
+from collections.abc import Iterator
 from logging import Handler, Logger, getLogger
 from pathlib import Path
-from typing import BinaryIO, Iterator, Optional
+from typing import BinaryIO
 from urllib.parse import urlparse
 
 from rich.console import Console
@@ -21,7 +22,7 @@ _logger = getLogger(__name__)
 
 
 def handlers(logger: Logger) -> Iterator[Handler]:
-    log: Optional[Logger] = logger
+    log: Logger | None = logger
     while log is not None:
         yield from log.handlers
         log = log.parent
@@ -65,8 +66,8 @@ class DownloadWithProgress:
     def __init__(
         self,
         url: str,
-        console: Optional[Console] = None,
-        progress: Optional[Progress] = None,
+        console: Console | None = None,
+        progress: Progress | None = None,
     ):
         self.url: str = url
         if console is None:

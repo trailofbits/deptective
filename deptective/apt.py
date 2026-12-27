@@ -1,16 +1,16 @@
 import gzip
 import logging
 import re
+import sys
+from collections.abc import Iterator
 from html.parser import HTMLParser
-from typing import (
-    FrozenSet,
-    Iterator,
-    Tuple,
-    Type,
-    TypeVar,
-)
 from urllib.error import HTTPError
 from urllib.request import urlopen
+
+if sys.version_info < (3, 11):
+    from typing_extensions import Self
+else:
+    from typing import Self
 
 from .containers import DockerContainer
 from .exceptions import PackageDatabaseNotFoundError, PackageResolutionError
@@ -18,9 +18,6 @@ from .logs import DownloadWithProgress, iterative_readlines
 from .package_manager import PackageManager, PackagingConfig
 
 logger = logging.getLogger(__name__)
-
-
-T = TypeVar("T")
 
 
 class AptResolutionError(PackageResolutionError):
@@ -58,16 +55,16 @@ class UbuntuDistParser(HTMLParser):
 class Apt(PackageManager):
     NAME = "apt"
 
-    def update(self, container: DockerContainer) -> Tuple[int, bytes]:
+    def update(self, container: DockerContainer) -> tuple[int, bytes]:
         return container.exec_run("apt-get update -y")
 
-    def install(self, container: DockerContainer, *packages: str) -> Tuple[int, bytes]:
+    def install(self, container: DockerContainer, *packages: str) -> tuple[int, bytes]:
         if not packages:
             return 0, b""
         return container.exec_run(f"apt-get -y install {' '.join(packages)}")
 
     @classmethod
-    def versions(cls: Type[T]) -> Iterator[T]:
+    def versions(cls) -> Iterator[Self]:
         """Yields all possible configurations"""
         contents_url = "http://security.ubuntu.com/ubuntu/dists/"
         request = urlopen(contents_url)
@@ -90,7 +87,7 @@ class Apt(PackageManager):
                     )
                 )
 
-    def iter_packages(self) -> Iterator[Tuple[str, FrozenSet[str]]]:
+    def iter_packages(self) -> Iterator[tuple[str, frozenset[str]]]:
         """
         Downloads the APT file database and presents it as an iterator.
         """

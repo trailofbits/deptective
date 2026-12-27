@@ -2,19 +2,13 @@ import os
 import sys
 import tarfile
 import time
+from collections.abc import Iterable, Iterator
 from io import BytesIO
 from logging import DEBUG, getLogger
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import (
-    Dict,
-    FrozenSet,
-    Iterable,
-    Iterator,
-    List,
     Optional,
-    Set,
-    Tuple,
     Union,
 )
 
@@ -39,8 +33,8 @@ DEPTECTIVE_STRACE_DIR = Path(__file__).absolute().parent / "strace"
 
 class SBOM:
     def __init__(self, dependencies: Iterable[str] = ()):
-        self.dependencies: Tuple[str, ...] = tuple(dependencies)
-        self.dependency_set: FrozenSet[str] = frozenset(self.dependencies)
+        self.dependencies: tuple[str, ...] = tuple(dependencies)
+        self.dependency_set: frozenset[str] = frozenset(self.dependencies)
 
     def issuperset(self, sbom: "SBOM") -> bool:
         return self.dependency_set.issuperset(sbom.dependency_set)
@@ -140,15 +134,15 @@ def build_context(root_path: Path | str, dockerfile: str) -> BytesIO:
 
 
 class SBOMGenerator:
-    def __init__(self, cache: Cache, console: Optional[Console] = None):
-        self._client: Optional[docker.DockerClient] = None
-        self._image_name: Optional[str] = None
+    def __init__(self, cache: Cache, console: Console | None = None):
+        self._client: docker.DockerClient | None = None
+        self._image_name: str | None = None
         if console is None:
             console = Console(log_path=False, file=sys.stderr)
         self.console: Console = console
         self.cache: Cache = cache
-        self.infeasible: Set[SBOM] = set()
-        self.feasible: Set[SBOM] = set()
+        self.infeasible: set[SBOM] = set()
+        self.feasible: set[SBOM] = set()
 
     @property
     def image_name(self) -> str:
@@ -273,7 +267,8 @@ class SBOMGenerator:
                     self.feasible.add(sbom)
                     yield sbom, sbom_step
                     yielded = True
-            except (Exception, KeyboardInterrupt) as e:
+            # Save partial results before cleanup. Non-interrupt errors propagate below.
+            except (Exception, KeyboardInterrupt) as e:  # noqa: BLE001
                 best_output = step.command_output
                 error = e
                 best_sbom = step.best_sbom.sbom
@@ -291,10 +286,8 @@ class SBOMGenerator:
                 self.console.print(
                     Panel(
                         " ".join(
-                            (
-                                f":floppy_disk: [bold italic]{p}[/bold italic]"
-                                for p in best_sbom
-                            )
+                            f":floppy_disk: [bold italic]{p}[/bold italic]"
+                            for p in best_sbom
                         ),
                         title="Most Promising Partial SBOM",
                     )
@@ -325,7 +318,7 @@ class SBOMGeneratorStep(Container):
         parent: Optional["SBOMGeneratorStep"] = None,
     ):
         if parent is None:
-            p: Union[Image, SBOMGeneratorStep] = generator.deptective_strace_image
+            p: Image | SBOMGeneratorStep = generator.deptective_strace_image
             self.root: SBOMGeneratorStep = self
             self._best_sbom: SBOMGeneratorStep | None = self
         else:
@@ -333,15 +326,15 @@ class SBOMGeneratorStep(Container):
             self.root = parent.root
             self._best_sbom = None
         super().__init__(parent=p, client=generator.client)
-        self._log_tmpdir: Optional[TemporaryDirectory] = None
-        self._logdir: Optional[Path] = None
+        self._log_tmpdir: TemporaryDirectory | None = None
+        self._logdir: Path | None = None
         self.command: str = command
-        self.args: Tuple[str, ...] = tuple(arguments)
-        self.preinstall: Set[str] = set(preinstall)
+        self.args: tuple[str, ...] = tuple(arguments)
+        self.preinstall: set[str] = set(preinstall)
         self.generator: SBOMGenerator = generator
         self.retval: int = -1
         if parent is not None:
-            self.tried_packages: Set[str] = parent.tried_packages | parent.preinstall
+            self.tried_packages: set[str] = parent.tried_packages | parent.preinstall
             self.progress: ContainerProgress = parent.progress
             if self.level > self.best_sbom.level:
                 self.root._best_sbom = self
@@ -355,12 +348,12 @@ class SBOMGeneratorStep(Container):
                 transient=True,
                 expand=True,
             )
-        self._command_output: Optional[bytes] = None
-        self.missing_files: List[str] = []
-        self._task: Optional[TaskID] = None
+        self._command_output: bytes | None = None
+        self.missing_files: list[str] = []
+        self._task: TaskID | None = None
 
     @property
-    def command_output(self) -> Optional[bytes]:
+    def command_output(self) -> bytes | None:
         return self._command_output
 
     @command_output.setter
@@ -381,8 +374,8 @@ class SBOMGeneratorStep(Container):
     def best_sbom(self) -> "SBOMGeneratorStep":
         return self.root._best_sbom  # type: ignore
 
-    def _missing_files(self, container: Container, *paths: Path | str) -> Set[str]:
-        to_check: Set[str] = {str(p) for p in paths}
+    def _missing_files(self, container: Container, *paths: Path | str) -> set[str]:
+        to_check: set[str] = {str(p) for p in paths}
         progress = Progress(transient=True, console=self.progress.console)
         self.progress.file_progress = progress
         try:
@@ -411,7 +404,7 @@ class SBOMGeneratorStep(Container):
 
     @property
     def missing_files_without_duplicates(self) -> Iterator[str]:
-        history: Set[str] = set()
+        history: set[str] = set()
         for f in self.missing_files:
             if f not in history:
                 yield f
@@ -419,7 +412,7 @@ class SBOMGeneratorStep(Container):
 
     @property
     def sbom(self) -> SBOM:
-        node: Optional[SBOMGeneratorStep] = self
+        node: SBOMGeneratorStep | None = self
         s = SBOM()
         while isinstance(node, SBOMGeneratorStep):
             s = SBOM(node.preinstall) + s
@@ -512,7 +505,7 @@ class SBOMGeneratorStep(Container):
                 f"`{self.full_command}` exited with code {self.retval} regardless of the"
                 f" install of package(s) {', '.join(self.preinstall)}"
             )
-        packages_to_try: Dict[str, tuple[int, int]] = {}
+        packages_to_try: dict[str, tuple[int, int]] = {}
         for i, file in enumerate(self.missing_files):
             for possibility in self.generator.cache[file]:
                 if possibility in self.tried_packages or possibility in self.preinstall:
@@ -528,7 +521,6 @@ class SBOMGeneratorStep(Container):
         if not packages_to_try:
             self._register_infeasible()  # this always raises an exception
         yielded = False
-        last_error: Optional[SBOMGenerationError] = None
         if self._task is not None:
             self.progress.update(self._task, total=len(packages_to_try))  # type: ignore
         for _, _, package in sorted(
@@ -566,7 +558,8 @@ class SBOMGeneratorStep(Container):
                             yield SBOM((package,)) + sbom, ss
                             yielded = True
                     except SBOMGenerationError:
-                        last_error = last_error
+                        # Let the parent try the remaining alternatives.
+                        continue
             except PreinstallError as e:
                 # package was unable to be installed, so skip it
                 if e.output is not None and b"enough free space" in e.output:
@@ -586,9 +579,7 @@ class SBOMGeneratorStep(Container):
                 if not yielded and self._task is not None:
                     self.progress.update(self._task, advance=1)  # type: ignore
         if not yielded:
-            if last_error is not None:
-                raise last_error
-            elif self.level == 0:
+            if self.level == 0:
                 raise PackageResolutionError(
                     f"Could not find a feasible SBOM that satisfies all of the missing packages for "
                     f"`{self.full_command}`. The most promising partial SBOM exited with code {self.best_sbom.retval} "
@@ -601,7 +592,7 @@ class SBOMGeneratorStep(Container):
                 self._register_infeasible()  # this always raises an exception
 
     @property
-    def volumes(self) -> Dict[str, Dict[str, str]]:
+    def volumes(self) -> dict[str, dict[str, str]]:
         cwd = Path.cwd().absolute()
         return {
             str(cwd): {"bind": "/src", "mode": "ro"},
@@ -680,9 +671,9 @@ class SBOMGeneratorStep(Container):
         self._logdir = Path(self._log_tmpdir.name).absolute()
         try:
             super().start()
-        except SBOMGenerationError as e:
+        except SBOMGenerationError:
             self._cleanup()
-            raise e
+            raise
 
     def stop(self):
         super().stop()
