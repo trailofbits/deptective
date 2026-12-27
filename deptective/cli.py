@@ -4,14 +4,13 @@ import platform
 import shlex
 import sys
 from collections import defaultdict
+from pathlib import Path
 from shutil import rmtree
 from tempfile import mkdtemp
 from textwrap import dedent
-from typing import List, Optional
 
 import requests  # type: ignore
 from docker.errors import DockerException
-from pathlib import Path
 from rich import traceback
 from rich.console import Console
 from rich.logging import RichHandler
@@ -190,11 +189,11 @@ def main() -> int:
         "--log-level",
         type=str,
         default="INFO",
-        choices=list(
+        choices=[
             logging.getLevelName(x)
             for x in range(1, 101)
             if not logging.getLevelName(x).startswith("Level")
-        ),
+        ],
         help="sets the log level for deptective (default=INFO)",
     )
     log_group.add_argument(
@@ -216,7 +215,7 @@ def main() -> int:
         log_level = getattr(logging, args.log_level.upper(), None)
         if not isinstance(log_level, int):
             sys.stderr.write(f"Invalid log level: {args.log_level}\n")
-            exit(1)
+            sys.exit(1)
         numeric_log_level = log_level
 
     console = Console(log_path=False, file=sys.stderr)
@@ -286,13 +285,13 @@ def main() -> int:
     if args.rebuild and not args.command:
         return 0
 
-    results: List[SBOM] = []
+    results: list[SBOM] = []
 
     # rich has a tendency to gobble stdout, so save the old one before proceeding:
     old_stdout = sys.stdout
 
     success = False
-    temp_logdir: Optional[Path] = None
+    temp_logdir: Path | None = None
 
     try:
 
@@ -344,7 +343,7 @@ def main() -> int:
                             if not line or line.startswith("#"):
                                 continue
                             commands.append(shlex.split(line))
-                except (FileNotFoundError, IOError) as e:
+                except (OSError, FileNotFoundError) as e:
                     logger.error(f"Could not open multi-step file {path}: {e!s}")
                     return 1
             sbom_iter = generator.multi_step(*commands)
@@ -411,10 +410,8 @@ def main() -> int:
                 console.print(
                     Panel(
                         " ".join(
-                            (
-                                f":floppy_disk: [bold italic]{p}[/bold italic]"
-                                for p in e.partial_sbom
-                            )
+                            f":floppy_disk: [bold italic]{p}[/bold italic]"
+                            for p in e.partial_sbom
                         ),
                         title="Most Promising Partial SBOM",
                     )

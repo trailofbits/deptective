@@ -23,7 +23,7 @@ dependencies = [
     "rich >= 13.4.2,< 15.1.0",
     "typing-extensions ~= 4.12.2;python_version<'3.11'"
 ]
-requires_python = ">=3.10"
+requires-python = ">=3.10"
 
 [project.scripts]
 deptective = "deptective.__main__:main"
